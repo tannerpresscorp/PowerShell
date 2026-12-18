@@ -2511,11 +2511,15 @@ function Start-PSxUnit {
         Enables detailed console test output instead of writing an XML result file.
     .PARAMETER Filter
         An xUnit filter expression to restrict which tests are run.
+    .PARAMETER CodeCoverageOutputFile
+        When specified, collects code coverage via the 'coverlet.collector' package (configured by
+        'test/xUnit/coverlet.runsettings') and copies the resulting Cobertura XML report to this path.
     #>
     [CmdletBinding()]param(
         [string] $xUnitTestResultsFile = "xUnitResults.xml",
         [switch] $DebugLogging,
-        [string] $Filter
+        [string] $Filter,
+        [string] $CodeCoverageOutputFile
     )
 
     # Add .NET CLI tools to PATH
@@ -2590,10 +2594,35 @@ function Start-PSxUnit {
                 "--logger:xunit;LogFilePath=$xUnitTestResultsFile"
             )
         }
+
+        if($CodeCoverageOutputFile) {
+            $coverageResultsDirectory = Join-Path -Path $PWD -ChildPath "TestResults"
+            if (Test-Path $coverageResultsDirectory) {
+                Remove-Item $coverageResultsDirectory -Recurse -Force -ErrorAction SilentlyContinue
+            }
+
+            $extraParams += @(
+                '--collect:XPlat Code Coverage'
+                '--settings'
+                (Join-Path -Path $PWD -ChildPath 'coverlet.runsettings')
+            )
+        }
+
         dotnet test @extraParams --configuration $Options.configuration --test-adapter-path:.
 
         if(!$DebugLogging){
             Publish-TestResults -Path $xUnitTestResultsFile -Type 'XUnit' -Title 'Xunit Sequential'
+        }
+
+        if($CodeCoverageOutputFile) {
+            $coverageReport = Get-ChildItem -Path $coverageResultsDirectory -Filter 'coverage.cobertura.xml' -Recurse |
+                Select-Object -First 1
+
+            if (-not $coverageReport) {
+                throw "Code coverage collection did not produce a Cobertura report under '$coverageResultsDirectory'."
+            }
+
+            Copy-Item -Path $coverageReport.FullName -Destination $CodeCoverageOutputFile -Force
         }
     }
     finally {

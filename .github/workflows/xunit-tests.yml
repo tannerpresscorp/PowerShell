@@ -13,6 +13,11 @@ on:
         type: string
         required: false
         default: testResults-xunit
+      collect_coverage:
+        description: 'Collect and upload Cobertura code coverage for the xUnit test run'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -45,7 +50,11 @@ jobs:
           Import-Module ./tools/ci.psm1
           Start-PSBuild
           Write-Host "Running full xUnit test suite (no skipping)..."
-          Invoke-CIxUnit
+          if ('${{ inputs.collect_coverage }}' -eq 'true') {
+            Invoke-CIxUnit -CodeCoverageOutputFile (Join-Path $PWD 'coverage.cobertura.xml')
+          } else {
+            Invoke-CIxUnit
+          }
           Write-Host "Completed xUnit test run."
 
       - name: Upload xUnit results
@@ -54,3 +63,30 @@ jobs:
         with:
           name: ${{ inputs.test_results_artifact_name }}
           path: ${{ github.workspace }}/xUnitTestResults.xml
+
+      - name: Upload coverage artifact
+        if: ${{ inputs.collect_coverage && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report-csharp
+          path: ${{ github.workspace }}/coverage.cobertura.xml
+
+  upload-coverage-csharp:
+    name: Upload C# Code Coverage
+    needs: xunit
+    if: ${{ inputs.collect_coverage && !cancelled() && needs.xunit.result == 'success' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      code-quality: write
+    steps:
+      - name: Download coverage artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage-report-csharp
+
+      - uses: actions/upload-code-coverage@2b21a77928be8d5168c2b9581a67f2adbebacc52 # v1.4.4
+        with:
+          file: coverage.cobertura.xml
+          language: C#
+          label: code-coverage-agent

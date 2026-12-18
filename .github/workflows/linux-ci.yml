@@ -177,6 +177,7 @@ jobs:
     with:
       runner_os: ubuntu-24.04
       test_results_artifact_name: testResults-xunit
+      collect_coverage: true
 
   infrastructure_tests:
     name: Infrastructure Tests
