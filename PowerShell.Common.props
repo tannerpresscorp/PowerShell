@@ -7,12 +7,30 @@
       We need to *explicitly* re-assign the 'version' property and other version tags in this target.
 
       In order for the versions assigned here to take effect, we need to execute this target at an early stage:
-        before 'Restore' target - '_GenerateRestoreProjectSpec'
+        before 'Restore' target - '_GenerateRestoreProjectSpec' (when a tag is available)
         before 'Pack' target    - 'GenerateNuspec'
         before 'Build' target   - 'BeforeBuild'
   -->
+  <!-- A tagless checkout can restore dependencies using the SDK's default package version, but cannot build or pack. -->
+  <Target Name="CheckPSCoreVersionForRestore">
+    <Exec Command='git describe --abbrev=60 --long --always'
+          WorkingDirectory="$(MSBuildProjectDirectory)"
+          ConsoleToMSBuild="true"
+          StandardOutputImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_PSRestoreGitDescription" />
+    </Exec>
+  </Target>
+
+  <Target Name="GetPSCoreVersionForRestore"
+    BeforeTargets="_GenerateRestoreProjectSpec"
+    DependsOnTargets="CheckPSCoreVersionForRestore;GetPSCoreVersionForTaggedRestore" />
+
+  <Target Name="GetPSCoreVersionForTaggedRestore"
+    Condition="$(_PSRestoreGitDescription.Contains('-g'))"
+    DependsOnTargets="GetPSCoreVersionFromGit" />
+
   <Target Name="GetPSCoreVersionFromGit"
-    BeforeTargets="_GenerateRestoreProjectSpec;GenerateNuspec;BeforeBuild"
+    BeforeTargets="GenerateNuspec;BeforeBuild"
   >
 
     <Exec Command='git describe --abbrev=60 --long'
